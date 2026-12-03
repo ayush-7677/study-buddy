@@ -1,52 +1,66 @@
-
-import { GoogleGenAI } from "@google/genai";
-
-const ai = new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY,
-});
+import { NextResponse } from "next/server";
+import { generateWithGemini } from "@/lib/gemini";
 
 export async function POST(request) {
-    try {
-        const { question, level } = await request.json();
+  try {
+    const { title, description, stage, language = "C++" } = await request.json();
 
-        if (!question || typeof question !== "string") {
-            return Response.json(
-                { error: "Question is required" },
-                { status: 400 }
-            );
-        }
-
-        const prompt = `
-        You are an expert DSA mentor.
-
-        A student is solving this problem:
-        ${question}
-
-        Student's current level: ${level || "Beginner"}
-
-        Your task:
-        1. Do not provide the complete solution.
-        2. Give only a small hint.
-        3. Help the student understand the approach.
-        4. Ask guiding questions.
-        5. Never reveal the complete code.
-        `;
-
-        const response = await ai.models.generateContent({
-            model: "gemini-2.5-flash",
-            contents: prompt,
-        });
-
-        return Response.json({
-            hint: response.text,
-        });
-
-    } catch (error) {
-        console.error("AI Error:", error);
-
-        return Response.json(
-            { error: "Failed to generate hint" },
-            { status: 500 }
-        );
+    if (!title || !description || !stage) {
+      return NextResponse.json(
+        { error: "Missing question details or hint stage." },
+        { status: 400 },
+      );
     }
+
+    let promptInstruction = "";
+
+    if (stage === "hint1") {
+      promptInstruction = `
+        Give ONLY Hint 1 (a subtle nudge) for this DSA problem.
+        - Point out the key observation, edge case, or general pattern/category without naming the exact algorithm or writing any code.
+        - Keep it concise (2-3 sentences max).
+      `;
+    } else if (stage === "hint2") {
+      promptInstruction = `
+        Give ONLY Hint 2 (an algorithmic approach hint) for this DSA problem.
+        - Explain the specific data structure or algorithm to use and how the state transitions or steps work.
+        - Do NOT write the full code solution yet. Keep it to 3-5 sentences.
+      `;
+    } else if (stage === "solution") {
+      promptInstruction = `
+        Provide the complete, optimal solution for this DSA problem:
+        1. Brief explanation of the optimal intuition.
+        2. Clean, well-commented ${language} implementation.
+        3. Time Complexity and Space Complexity analysis.
+      `;
+    } else {
+      return NextResponse.json(
+        { error: "Invalid stage requested." },
+        { status: 400 },
+      );
+    }
+
+    const promptText = `
+      Problem Title: ${title}
+      Problem Statement: ${description}
+
+      Task: ${promptInstruction}
+    `;
+
+    const { modelUsed, result } = await generateWithGemini({
+      contents: [{ role: "user", parts: [{ text: promptText }] }],
+    });
+
+    return NextResponse.json({
+      success: true,
+      modelUsed,
+      result,
+    });
+  } catch (error) {
+    console.error("Hint API Error:", error);
+    return NextResponse.json(
+      { error: error.message || "Failed to generate hint/solution." },
+      { status: 500 },
+    );
+  }
 }

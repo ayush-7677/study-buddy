@@ -1,3 +1,10 @@
-export default function problems() {
-  return <h1>Welcome to problem page </h1>;
+// app/problems/page.tsx
+import QuestionFetcher from "../../components/QuestionFetcher";
+
+export default function ProblemsPage() {
+  return (
+    <main className="min-h-screen py-8">
+      <QuestionFetcher />
+    </main>
+  );
 }
